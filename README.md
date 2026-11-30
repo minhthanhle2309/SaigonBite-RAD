@@ -13,7 +13,7 @@ The Sprint 1 package is an integration draft. The [checklist](submissions/sprint
 
 ## Sprint 2 status
 
-No `docs/sprint2` or `submissions/sprint2` deliverables were present on the fetched team branches at integration time. Sections IV–V of the Sprint 1 report are labelled for Sprint 2; they are not completed implementation or test evidence. Before Part 3 submission, the team must add reviewed Sections IV–V, an updated Sprint Log, model source files, and the other required files from the official Final Project Requirements.
+The [Part 3 report draft](submissions/sprint2/TeamF4_SaigonBite_Part3_Report.pdf), [editable DOCX](submissions/sprint2/TeamF4_SaigonBite_Part3_Report.docx), [updated workbook copy](submissions/sprint2/TeamF4_SaigonBite_Part3_Workbook.xlsx), [model source archive](submissions/sprint2/TeamF4_SaigonBite_ModelSources.zip) and [submission checklist](submissions/sprint2/TeamF4_Part3_Submission_Checklist.md) are in `submissions/sprint2`. Sections IV–V record available design evidence and explicitly mark missing implementation, executed tests, deployment and demonstration. No Sprint 2 PowerPoint or actual Sprint Log meeting data was supplied. The [handover](submissions/sprint2/README_Submission.txt) lists the remaining actions; this package is not a complete Part 3 submission.
 
 ## Model rendering
 
