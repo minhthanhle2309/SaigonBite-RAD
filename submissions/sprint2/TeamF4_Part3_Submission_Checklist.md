@@ -21,7 +21,8 @@ Prepared by Võ Tấn Tài — 524H0126 on 30 November 2026. This is an evidence
 | Product/Sprint Backlog | Six UC stories and six proposed Sprint 2 evidence tasks; owner IDs recorded | NOT VERIFIED | Team priority, estimates, actual progress and Definition of Done review not supplied. |
 | Stand-up Log, Scrum Master, Review & Retro, Burndown | Left without fabricated entries | NOT VERIFIED | Enter actual meetings, named role, feedback and measured remaining hours. |
 | AI Usage Log | Tài's current AI-assisted integration recorded in workbook | NOT VERIFIED | Khang and Thành must confirm their own usage records. |
-| PowerPoint Part 3 | No PPTX found in repository or supplied local RAD files | FAIL | MISSING — WAITING FOR TEAM MEMBER. Do not create or alter their slides. |
+| PowerPoint Part 3 file | `TeamF4_SaigonBite_Part3_Presentation.pptx`; 17 timed slides, 18 Part 2 reference slides; opened and rendered in PowerPoint | PASS | Reconstructed from the supplied Part 2 PDF because the editable original PPTX was unavailable. Team should review final wording and timing. |
+| Part 3 presentation evidence | Slides 14–16 explicitly identify missing implementation, actual tests, deployment and Sprint Log records | FAIL | A working-system demonstration and observed results cannot be presented until the team supplies them. |
 | Model source files | 36 `.puml` and 14 `.drawio` sources from the six UC and shared models; package ZIP | PASS | These are existing Sprint 1 sources; no new Sprint 2 implementation model was supplied. |
 | Tagged GitHub release | No release evidence in the fetched team branches | NOT VERIFIED | Create only after team confirms release content and implementation scope. |
 | Marking Sheet for Part 3 | Final Project Requirements p. 8 lists self-assessment XLSX under Final, not Part 3 | PASS | Keep official Marking Sheet for Final; do not invent self-marks. |

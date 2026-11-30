@@ -5,11 +5,11 @@ FILES PREPARED
 - TeamF4_SaigonBite_Part3_Report.docx: editable official-template report draft.
 - TeamF4_SaigonBite_Part3_Report.pdf: PDF export of the same report.
 - TeamF4_SaigonBite_Part3_Workbook.xlsx: updated Team F4 workbook copy.
+- TeamF4_SaigonBite_Part3_Presentation.pptx: 17 main slides plus 18 Part 2 visual-reference slides. Reconstructed from the supplied Part 2 PDF because the editable source PPTX was unavailable.
 - TeamF4_SaigonBite_ModelSources.zip: existing editable UML sources.
 - TeamF4_Part3_Submission_Checklist.md: requirement/evidence status.
 
 REQUIRED BUT NOT PROVIDED
-- TeamF4_SaigonBite_Part3_Presentation.pptx: waiting for the team member responsible for slides.
 - Completed Sections IV-V implementation, executed tests, deployment and demo evidence.
 - Actual Sprint 2 stand-up, review/retro and burndown records.
 
