@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SaigonBite · Operations</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <nav aria-label="Main navigation">
+    <a class="brand" href="{{ url_for('index') }}">SaigonBite <span>Operations</span></a>
+    {% if role %}
+    <div class="account">
+      <span>{{ role }} / {{ username }}</span>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input name="csrf" type="hidden" value="{{ csrf }}">
+        <button class="quiet">Sign out</button>
+      </form>
+    </div>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+  {% if page == "home" %}
+  <p class="eyebrow">Team F4 · Local demo · Synthetic data</p>
+  <h1>Kitchen operations</h1>
+  <p>Sign in to manage hub capacity or run a management report.</p>
+  {% if role %}
+    <a href="{{ url_for('hubs' if role == 'Admin' else 'reports') }}">Open your workspace</a>
+  {% else %}
+    <form class="panel stack narrow" method="post" action="{{ url_for('login') }}">
+      <input name="csrf" type="hidden" value="{{ csrf }}">
+      <label>Demo account
+        <select name="username">
+          <option value="admin">Admin</option>
+          <option value="manager">Manager, all hubs</option>
+          <option value="manager-d1">Manager, District 1 only</option>
+        </select>
+      </label>
+      <label>Demo password <input name="password" type="password" required></label>
+      <button>Sign in</button>
+      <small>Local credentials are listed in the prototype README.</small>
+    </form>
+  {% endif %}
+  {% elif page == "hubs" %}
+  <p class="eyebrow">UC13 · Admin</p>
+  <h1>Hubs and kitchen capacity</h1>
+  <p>Maintain hub records. Capacity is a positive whole number for this demo.</p>
+  <section class="panel">
+    <h2>Create a hub</h2>
+    <form class="fields create" method="post" action="{{ url_for('create_hub') }}">
+      <input name="csrf" type="hidden" value="{{ csrf }}">
+      <label>Hub code <input name="code" required maxlength="24" placeholder="D3"></label>
+      <label>Hub name <input name="name" required maxlength="80" placeholder="District 3 Kitchen"></label>
+      <label>Capacity <input name="capacity" required type="number" min="1" max="999999999"></label>
+      <button>Create hub</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Hub directory</h2>
+    <div class="table-wrap">
+    <table><thead><tr><th scope="col">Code</th><th scope="col">Hub</th><th scope="col">Capacity</th><th scope="col">Status</th></tr></thead>
+    <tbody>
+      {% for item in hubs %}
+      <tr><td>{{ item.code }}</td><td><a href="{{ url_for('hub', hub_id=item.id) }}">{{ item.name }}</a></td>
+        <td>{{ item.capacity }}</td><td>{{ 'Archived' if item.archived else 'Active' }}</td></tr>
+      {% else %}<tr><td colspan="4">No hubs recorded.</td></tr>{% endfor %}
+    </tbody></table>
+    </div>
+  </section>
+  {% elif page == "hub" %}
+  <a href="{{ url_for('hubs') }}">← Hub directory</a>
+  <p class="eyebrow">UC13 · {{ hub.code }} · {{ 'Archived' if hub.archived else 'Active' }}</p>
+  <h1>{{ hub.name }}</h1>
+  <div class="panel">
+    <dl><dt>Capacity</dt><dd>{{ hub.capacity }}</dd><dt>Record version</dt><dd>{{ hub.version }}</dd></dl>
+    {% if not hub.archived %}
+    <h2>Edit hub details</h2>
+    <form class="fields create" method="post" action="{{ url_for('change_hub', hub_id=hub.id) }}">
+      <input name="csrf" type="hidden" value="{{ csrf }}"><input name="version" type="hidden" value="{{ hub.version }}">
+      <label>Hub code <input name="code" value="{{ hub.code }}" required maxlength="24"></label>
+      <label>Hub name <input name="name" value="{{ hub.name }}" required maxlength="80"></label>
+      <label>Capacity <input name="capacity" value="{{ hub.capacity }}" required type="number" min="1" max="999999999"></label>
+      <button>Save changes</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if not hub.archived %}
+  <section class="panel">
+    <h2>Archive hub</h2>
+    <p>Proposed policy. An archived hub stays in historical reports and its record becomes read-only.</p>
+    <form method="post" action="{{ url_for('change_hub', hub_id=hub.id, archive=true) }}">
+      <input name="csrf" type="hidden" value="{{ csrf }}"><input name="version" type="hidden" value="{{ hub.version }}">
+      <button class="quiet">Archive this hub</button>
+    </form>
+  </section>
+  {% endif %}
+  {% elif page == "reports" %}
+  <p class="eyebrow">UC16 · Manager</p>
+  <h1>Management reports</h1>
+  <p>Choose a report and scope. Dates are inclusive in Asia/Ho_Chi_Minh.</p>
+  <form class="panel fields filters" method="get" action="{{ url_for('reports') }}">
+    <label>Report type <select name="type">
+      {% for kind, details in report_types.items() %}
+      <option value="{{ kind }}" {{ 'selected' if request.args.get('type') == kind }}>{{ details[0] }}</option>
+      {% endfor %}
+    </select></label>
+    <label>Start date <input type="date" name="start" value="{{ request.args.get('start', '2026-12-10') }}" required></label>
+    <label>End date <input type="date" name="end" value="{{ request.args.get('end', '2026-12-11') }}" required></label>
+    <label>Hub scope <select name="scope">
+      <option value="all">All permitted hubs</option>
+      {% for item in hubs %}
+      <option value="{{ item.id }}" {{ 'selected' if request.args.get('scope') == item.id|string }}>{{ item.code }} · {{ item.name }}</option>
+      {% endfor %}
+    </select></label>
+    <button>Run report</button>
+  </form>
+  {% if report %}
+    <section class="panel">
+      <p class="eyebrow">Proposed calculation · {{ report.status }}</p>
+      <h2>{{ report.title }}</h2>
+      <p>{{ report.start }} to {{ report.end }} · {{ report.scope }}</p>
+      <p>{{ report.basis }}</p>
+      {% if report.rows %}
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">{{ 'Hub' if report.kind == 'workload' else 'Metric' }}</th><th scope="col">Value</th></tr></thead>
+        <tbody>{% for label, value in report.rows %}<tr><th scope="row">{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}<p class="notice">No eligible records match the selected period and scope.</p>{% endif %}
+    </section>
+  {% endif %}
+  {% elif page == "error" %}
+  <h1>Request could not be completed</h1>
+  <p class="notice" role="alert">{{ error }}</p>
+  <a href="{{ url_for('hubs' if role == 'Admin' else 'reports' if role == 'Manager' else 'index') }}">Return to workspace</a>
+  {% endif %}
+</main>
+</body>
+</html>
