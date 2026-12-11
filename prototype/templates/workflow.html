@@ -1,0 +1,73 @@
+{% if page == "orders" %}
+<p class="eyebrow">UC03 and UC04 · Customer</p>
+<h1>Place or track an order</h1>
+<p>One menu item per order for this COD demo. Use a fictional address.</p>
+<form class="panel fields create" method="post" action="{{ url_for('workflow.quote') }}">
+  <input name="csrf" type="hidden" value="{{ csrf }}">
+  <label>Hub and menu item <select name="menu" required>
+    {% for entry in menu %}<option value="{{ entry.hub_id }}:{{ entry.item_code }}">{{ entry.name }} · {{ entry.item_name }} ({{ entry.unit_price_vnd }} VND)</option>{% endfor %}
+  </select></label>
+  <label>Demo address <input name="address" required maxlength="120" placeholder="12 Demo Street"></label>
+  <label>Quantity <input type="number" name="quantity" min="1" max="20" value="1" required></label>
+  <button>Request quote</button>
+</form>
+{% if quote %}
+<section class="panel">
+  <h2>Review your quote</h2>
+  <p>{{ quote.quantity }} × {{ quote.item_name }} at {{ quote.hub_name }}. COD total: {{ quote.total }} VND. Delivery to {{ quote.address }}.</p>
+  <form method="post" action="{{ url_for('workflow.confirm') }}">
+    <input name="csrf" type="hidden" value="{{ csrf }}"><input name="key" type="hidden" value="{{ quote.key }}">
+    <button>Confirm COD order</button>
+  </form>
+</section>
+{% endif %}
+<section class="panel">
+  <h2>Your orders</h2>
+  {% for item in items %}<p><a href="{{ url_for('workflow.track', order_id=item.id) }}">Track #{{ item.id }}</a> · {{ item.status|replace('_', ' ')|capitalize }}</p>
+  {% else %}<p>No orders yet.</p>{% endfor %}
+</section>
+{% elif page == "track" %}
+<a href="{{ url_for('workflow.orders') }}">← Your orders</a>
+<p class="eyebrow">UC04 · Customer</p>
+<h1>Track order #{{ order.id }}</h1>
+<section class="panel">
+  <h2>{{ order.status|replace('_', ' ')|capitalize }}</h2>
+  <p>COD · {{ order.total_due_vnd }} VND · {{ 'Collected' if order.cash_collected_vnd is not none else 'Unpaid' }}</p>
+  <h3>Recorded milestones</h3>
+  <ol>{% for event in history %}<li>{{ event.state|replace('_', ' ')|capitalize }} · {{ event.occurred_at }} (UTC+7)</li>{% endfor %}</ol>
+  {% if history %}<p>Updated {{ history[-1].occurred_at }} (UTC+7). Fetched {{ fetched_at }} (UTC+7).</p>{% endif %}
+  <a href="{{ url_for('workflow.track', order_id=order.id) }}">Refresh progress</a>
+</section>
+{% else %}
+<p class="eyebrow">{{ 'UC07 · Kitchen' if page == 'kitchen' else 'UC10 · Shipper' }}</p>
+<h1>{{ 'Kitchen order decisions' if page == 'kitchen' else 'Assigned deliveries' }}</h1>
+{% for item in items %}
+<section class="panel">
+  <h2>Order #{{ item.id }} · {{ item.status|replace('_', ' ')|capitalize }}</h2>
+  <p>{{ item.quantity }} × {{ item.item_name }} · COD {{ item.total_due_vnd }} VND</p>
+  {% if page == 'delivery' %}<p>Delivery address: {{ item.address }}</p>{% endif %}
+  {% if (page == 'kitchen' and item.status in ('pending', 'confirmed')) or (page == 'delivery' and item.status in ('ready', 'out_for_delivery')) %}
+  <form class="stack narrow" method="post" action="{{ url_for('workflow.kitchen_action' if page == 'kitchen' else 'workflow.delivery_action', order_id=item.id) }}">
+    <input name="csrf" type="hidden" value="{{ csrf }}"><input type="hidden" name="version" value="{{ item.version }}">
+    {% if item.status == 'pending' %}
+    <button name="action" value="confirm">Confirm order</button>
+    <label>Reason for rejection <input name="reason" maxlength="120"></label>
+    <button class="quiet" name="action" value="reject">Reject order</button>
+    {% elif item.status == 'confirmed' %}
+    <small>Supporting demo action. Marks the prepared order ready and assigns the hub's demo shipper.</small>
+    <button name="action" value="ready">Mark ready</button>
+    {% elif item.status == 'ready' %}
+    <button name="action" value="pickup">Confirm pickup</button>
+    {% elif item.status == 'out_for_delivery' %}
+    <label>COD collected (VND) <input name="cash" type="number" min="0"></label>
+    <button name="action" value="deliver">Confirm delivery</button>
+    <label>Reason for delivery failure <input name="reason" maxlength="120"></label>
+    <button class="quiet" name="action" value="fail">Record delivery failure</button>
+    {% endif %}
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<p>No orders are available in your demo scope.</p>
+{% endfor %}
+{% endif %}

@@ -4,6 +4,7 @@ from contextlib import closing
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from app import create_app, initialize
 from model import connect
@@ -160,3 +161,138 @@ class PrototypeTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             initialize(self.db_path)
         self.assertEqual(self.snapshot(), before)
+
+    def quote_order(self):
+        response = self.post("/orders/quote", menu="1:RICE", quantity="2", address="12 Demo Street", follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"130000 VND", response.data)
+        with self.client.session_transaction() as session:
+            return session["quote"]["key"]
+
+    def create_order(self):
+        key = self.quote_order()
+        response = self.post("/orders", key=key)
+        self.assertEqual(response.status_code, 303)
+        return int(response.location.rsplit("/", 1)[-1]), key
+
+    def switch_role(self, name, password):
+        self.post("/logout")
+        self.sign_in(name, password)
+
+    def test_uc03_replay_price_snapshot_and_stale_quote(self):
+        self.sign_in("customer", "demo-customer")
+        order_id, key = self.create_order()
+        before = self.snapshot()
+        self.assertEqual(self.post("/orders", key=key).location, f"/orders/{order_id}")
+        self.assertEqual(self.snapshot(), before)
+        with closing(connect(self.db_path, "ro")) as db:
+            order = db.execute("SELECT status, total_due_vnd FROM orders WHERE id = ?", (order_id,)).fetchone()
+            detail = db.execute("SELECT quantity, unit_price_vnd, address FROM order_details WHERE order_id = ?",
+                                (order_id,)).fetchone()
+            self.assertEqual(tuple(order), ("pending", 130000))
+            self.assertEqual(tuple(detail), (2, 65000, "12 Demo Street"))
+        stale_key = self.quote_order()
+        with closing(connect(self.db_path, "rw")) as db, db:
+            db.execute("UPDATE demo_menu SET unit_price_vnd = 70000 WHERE item_code = 'RICE' AND hub_id = 1")
+        before = self.snapshot()
+        self.assertEqual(self.post("/orders", key=stale_key).status_code, 409)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_uc03_confirmation_rechecks_hub_capacity(self):
+        self.sign_in("customer", "demo-customer")
+        self.create_order()
+        with closing(connect(self.db_path, "rw")) as db, db:
+            db.execute("UPDATE hubs SET capacity = 1 WHERE id = 1")
+        self.assertEqual(self.post("/orders/quote", menu="1:RICE", quantity="2",
+                                   address="12 Demo Street").status_code, 409)
+        with closing(connect(self.db_path, "rw")) as db, db:
+            db.execute("UPDATE hubs SET capacity = 20 WHERE id = 1")
+        key = self.quote_order()
+        with closing(connect(self.db_path, "rw")) as db, db:
+            db.execute("UPDATE hubs SET capacity = 1 WHERE id = 1")
+        before = self.snapshot()
+        self.assertEqual(self.post("/orders", key=key).status_code, 409)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_uc04_tracking_is_private_and_read_only(self):
+        self.sign_in("customer", "demo-customer")
+        order_id, _ = self.create_order()
+        path = f"/orders/{order_id}"
+        before = self.snapshot()
+        owned = self.client.get(path)
+        self.assertEqual(owned.status_code, 200)
+        self.assertIn(b"Pending", owned.data)
+        self.assertIn(b"Recorded milestones", owned.data)
+        self.assertNotIn(b"12 Demo Street", owned.data)
+        self.switch_role("customer-2", "demo-customer2")
+        foreign, absent = self.client.get(path), self.client.get("/orders/99999")
+        self.assertEqual((foreign.status_code, absent.status_code), (404, 404))
+        self.assertNotIn(b"130000", foreign.data)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_uc07_reject_requires_reason_and_correct_hub(self):
+        self.sign_in("customer", "demo-customer")
+        order_id, _ = self.create_order()
+        path = f"/kitchen/{order_id}"
+        self.switch_role("kitchen-d7", "demo-kitchen7")
+        before = self.snapshot()
+        self.assertEqual(self.post(path, action="confirm", version="1").status_code, 404)
+        self.switch_role("kitchen-d1", "demo-kitchen")
+        self.assertEqual(self.post(path, action="reject", version="1").status_code, 400)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.post(path, action="reject", version="1", reason="Item unavailable").status_code, 303)
+        with closing(connect(self.db_path, "ro")) as db:
+            row = db.execute("SELECT state, reason FROM order_milestones WHERE order_id = ? AND version = 2",
+                             (order_id,)).fetchone()
+            self.assertEqual(tuple(row), ("rejected", "Item unavailable"))
+        before = self.snapshot()
+        self.assertEqual(self.post(path, action="confirm", version="1").status_code, 409)
+        self.assertEqual(self.snapshot(), before)
+
+    @patch("workflow.now", return_value="2030-01-02 12:00:00")
+    def test_uc10_cod_delivery_flows_into_tracking_and_reports(self, _clock):
+        self.sign_in("customer", "demo-customer")
+        order_id, _ = self.create_order()
+        self.switch_role("kitchen-d1", "demo-kitchen")
+        path = f"/kitchen/{order_id}"
+        confirmed = self.post(path, action="confirm", version="1", follow=True)
+        self.assertIn(b"Confirmed", confirmed.data)
+        self.assertEqual(self.post(path, action="ready", version="2").status_code, 303)
+        self.switch_role("shipper-d7", "demo-shipper7")
+        path = f"/delivery/{order_id}"
+        self.assertEqual(self.post(path, action="pickup", version="3").status_code, 404)
+        self.switch_role("shipper-d1", "demo-shipper")
+        self.assertEqual(self.post(path, action="pickup", version="3").status_code, 303)
+        before = self.snapshot()
+        self.assertEqual(self.post(path, action="deliver", version="4", cash="1").status_code, 400)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.post(path, action="deliver", version="4", cash="130000").status_code, 303)
+        self.switch_role("customer", "demo-customer")
+        track = self.client.get(f"/orders/{order_id}")
+        self.assertIn(b"Delivered", track.data)
+        self.assertIn(b"Collected", track.data)
+        self.switch_role("manager", "demo-manager")
+        today = "2030-01-02"
+        self.assertIn(b"<td>130000</td>", self.report(start=today, end=today, scope="1").data)
+        self.assertIn(b"<th scope=\"row\">Delivered</th><td>1</td>",
+                      self.report("delivery", start=today, end=today, scope="1").data)
+
+    def test_uc10_failure_records_reason_and_no_cod(self):
+        self.sign_in("customer", "demo-customer")
+        order_id, _ = self.create_order()
+        self.switch_role("kitchen-d1", "demo-kitchen")
+        self.post(f"/kitchen/{order_id}", action="confirm", version="1")
+        self.post(f"/kitchen/{order_id}", action="ready", version="2")
+        self.switch_role("shipper-d1", "demo-shipper")
+        path = f"/delivery/{order_id}"
+        self.post(path, action="pickup", version="3")
+        before = self.snapshot()
+        self.assertEqual(self.post(path, action="fail", version="4").status_code, 400)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.post(path, action="fail", version="4", reason="Customer absent", cash="130000").status_code, 303)
+        with closing(connect(self.db_path, "ro")) as db:
+            delivery = db.execute("SELECT outcome FROM deliveries WHERE order_id = ?", (order_id,)).fetchone()
+            detail = db.execute("SELECT cash_collected_vnd FROM order_details WHERE order_id = ?", (order_id,)).fetchone()
+            event = db.execute("SELECT reason FROM order_milestones WHERE order_id = ? AND version = 5",
+                               (order_id,)).fetchone()
+            self.assertEqual((delivery[0], detail[0], event[0]), ("failed", None, "Customer absent"))

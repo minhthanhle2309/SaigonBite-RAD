@@ -26,17 +26,17 @@
   {% if page == "home" %}
   <p class="eyebrow">Team F4 · Local demo · Synthetic data</p>
   <h1>Kitchen operations</h1>
-  <p>Sign in to manage hub capacity or run a management report.</p>
+  <p>Sign in to the workspace for your demo role.</p>
   {% if role %}
-    <a href="{{ url_for('hubs' if role == 'Admin' else 'reports') }}">Open your workspace</a>
+    <a href="{{ workspace }}">Open your workspace</a>
   {% else %}
     <form class="panel stack narrow" method="post" action="{{ url_for('login') }}">
       <input name="csrf" type="hidden" value="{{ csrf }}">
       <label>Demo account
         <select name="username">
-          <option value="admin">Admin</option>
-          <option value="manager">Manager, all hubs</option>
-          <option value="manager-d1">Manager, District 1 only</option>
+          {% for key, details in accounts.items() %}
+          <option value="{{ key }}">{{ details[1] }} · {{ key }}</option>
+          {% endfor %}
         </select>
       </label>
       <label>Demo password <input name="password" type="password" required></label>
@@ -131,10 +131,12 @@
       {% else %}<p class="notice">No eligible records match the selected period and scope.</p>{% endif %}
     </section>
   {% endif %}
+  {% elif page in ("orders", "track", "kitchen", "delivery") %}
+  {% include "workflow.html" %}
   {% elif page == "error" %}
   <h1>Request could not be completed</h1>
   <p class="notice" role="alert">{{ error }}</p>
-  <a href="{{ url_for('hubs' if role == 'Admin' else 'reports' if role == 'Manager' else 'index') }}">Return to workspace</a>
+  <a href="{{ workspace }}">Return to workspace</a>
   {% endif %}
 </main>
 </body>

@@ -11,6 +11,7 @@ import click
 from flask import Flask, flash, redirect, render_template, request, session, url_for
 
 from model import REPORTS, HubRepository, RequestError, allowed_hubs, connect, produce_report
+from workflow import register_workflow
 
 
 ROOT = Path(__file__).resolve().parent
@@ -18,7 +19,15 @@ ACCOUNTS = {
     "admin": ("demo-admin", "Admin", None),
     "manager": ("demo-manager", "Manager", None),
     "manager-d1": ("demo-d1", "Manager", frozenset({1})),
+    "customer": ("demo-customer", "Customer", None),
+    "customer-2": ("demo-customer2", "Customer", None),
+    "kitchen-d1": ("demo-kitchen", "Kitchen", None),
+    "kitchen-d7": ("demo-kitchen7", "Kitchen", None),
+    "shipper-d1": ("demo-shipper", "Shipper", None),
+    "shipper-d7": ("demo-shipper7", "Shipper", None),
 }
+WORKSPACES = {"Admin": "hubs", "Manager": "reports", "Customer": "workflow.orders",
+              "Kitchen": "workflow.kitchen", "Shipper": "workflow.delivery"}
 
 
 def initialize(path):
@@ -26,10 +35,11 @@ def initialize(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     schema = (ROOT / "schema.sql").read_text(encoding="utf-8")
     seed = (ROOT / "seed-demo.sql").read_text(encoding="utf-8")
+    extension = (ROOT / "workflow.sql").read_text(encoding="utf-8")
     path.touch(exist_ok=False)
     try:
         with closing(connect(path, "rw")) as db:
-            db.executescript(f"BEGIN;\n{schema}\n{seed}\nCOMMIT;")
+            db.executescript(f"BEGIN;\n{schema}\n{seed}\n{extension}\nCOMMIT;")
     except Exception:
         path.unlink()
         raise
@@ -50,6 +60,23 @@ def create_app(database=None):
             raise click.ClickException("Demo database already exists. Existing data was preserved.") from exc
         click.echo(f"Created {app.config['DATABASE']}")
 
+    @app.cli.command("upgrade-demo")
+    def upgrade_demo():
+        """Preserve the original prototype database and add the workflow tables."""
+        try:
+            with closing(connect(app.config["DATABASE"], "rw")) as db:
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                if version == 2:
+                    click.echo("Demo database already supports the workflow.")
+                    return
+                if version != 0:
+                    raise click.ClickException(f"Unsupported demo database version {version}.")
+                extension = (ROOT / "workflow.sql").read_text(encoding="utf-8")
+                db.executescript(f"BEGIN IMMEDIATE;\n{extension}\nCOMMIT;")
+        except sqlite3.Error as exc:
+            raise click.ClickException(f"Database upgrade failed: {exc}") from exc
+        click.echo("Workflow tables installed. Existing records preserved.")
+
     @app.before_request
     def check_csrf():
         if request.method == "POST":
@@ -64,7 +91,9 @@ def create_app(database=None):
             session["csrf"] = secrets.token_urlsafe()
         name = session.get("user")
         account = ACCOUNTS.get(name)
-        return {"csrf": session["csrf"], "role": account[1] if account else None, "username": name}
+        role = account[1] if account else None
+        return {"csrf": session["csrf"], "role": role, "username": name,
+                "workspace": url_for(WORKSPACES.get(role, "index")), "accounts": ACCOUNTS}
 
     @app.errorhandler(RequestError)
     def request_error(exc):
@@ -99,7 +128,7 @@ def create_app(database=None):
             raise RequestError("Invalid demo account or password.", 401)
         session.clear()
         session["user"] = name
-        return redirect(url_for("hubs" if account[1] == "Admin" else "reports"), code=303)
+        return redirect(url_for(WORKSPACES[account[1]]), code=303)
 
     @app.post("/logout")
     def logout():
@@ -146,4 +175,5 @@ def create_app(database=None):
         return render_template("page.html", page="reports", report_types=REPORTS,
                                hubs=options, report=response)
 
+    register_workflow(app, require_role)
     return app
